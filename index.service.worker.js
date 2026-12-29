@@ -1,6 +1,6 @@
 // Only activate a complete release. The running game already has its data in memory.
 const prefix = 'noisy-bay-demo:' + self.registration.scope + ':';
-const release = 'c563f42bb635354bdbe9';
+const release = '76049da7763e7466a436';
 const version = prefix + release;
 const files = {
   "index.144x144.png": "sha256-iyA1MVgJAMMKyTSPU1sHlT9wNfpdcEzVSQSf+cJEw5g=",
@@ -10,11 +10,11 @@ const files = {
   "index.apple-touch-icon.png": "sha256-pXeTd6p6ERI6Hwae9Js1hawxJgWe/kdb2B8IdEa2u0M=",
   "index.audio.position.worklet.js": "sha256-lWOnHM8B5Aiyyjf1oMmUWknwPCSXHDx7iLwMjwR6dKk=",
   "index.audio.worklet.js": "sha256-W0dqnJzmQsDuQlZDbRvDHZw4+GisoPmo4qV8GNLewqM=",
-  "index.html": "sha256-LUEztU3NGHQseV6Q2hbBf08cLvZD83YJBxvFXnZY3F0=",
+  "index.html": "sha256-QjDYgZL0/OOOYb+ey+ofxV5G26luo8/tKEh6LaJBiuM=",
   "index.icon.png": "sha256-HgnwsnMnzzxwY6Zzd5OkAfMeNE4YVrWRemw8jcNPsRo=",
-  "index.js": "sha256-xDDQ6Pv9u3VrGAnve1u1oxMTJe0QC9I8j/nzUxKbvRY=",
+  "index.js": "sha256-kWPCcoPh59HNqzab8XRuyc5MFHK+UEk6QwmU425rpyg=",
   "index.manifest.json": "sha256-1t2d4EGVSsdoedQNMC1TbvOVQEjVFqnP5+JZxaNvK1U=",
-  "index.pck": "sha256-qfS/doJkL85gYIG3ioGUc5yalBYH80tZhmclCe3B6WQ=",
+  "index.pck": "sha256-z12C5LeqCo6L//x0Bao2k2RMj7RGeiJzB4ZRBK+Uhcg=",
   "index.wasm": "sha256-/5pt0ShiVoDlYUTGgUQ5fDroEY97SvI63oXlre5ERuA=",
   "licenses.txt": "sha256-NXu85dW4s+bzMDLqBwjx3z/2QiI7WKBGa18NLpX65Sg="
 };
