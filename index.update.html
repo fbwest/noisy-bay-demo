@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Обновление · Игра приливов · Демо</title>
+<style>
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+       background: radial-gradient(ellipse at bottom, #137989, #183d59); color: #fff5d9;
+       text-align: center; font: 600 17px/1.45 system-ui; }
+main { max-width: 22em; padding: 18px; }
+h1 { margin: 6px 0; font-size: 26px; }
+a { display: inline-block; padding: 10px 24px; color: #173951; background: #ffd361;
+    border-radius: 14px; text-decoration: none; font-weight: 800; }
+</style>
+<main>
+    <img src="index.icon.png" width="72" height="72" alt="">
+    <h1>Игра приливов · Демо</h1>
+    <p role="status">Проверяем обновления…</p>
+    <a href="./">Открыть игру</a>
+</main>
+<script>
+// Older workers serve cached index.html even with a query string. This separate
+// URL can request an update without clearing the game's IndexedDB or other apps.
+const statusLine = document.querySelector('[role=status]');
+const sw = navigator.serviceWorker;
+// Use a fresh URL even if Safari has cached this recovery page itself.
+const script = new URL('index.service.worker.js', location.href);
+script.searchParams.set('update', Date.now());
+function failed() {
+    statusLine.textContent = 'Обновление пока недоступно. Проверьте подключение и перезагрузите страницу.';
+}
+async function update() {
+    const timer = setTimeout(failed, 120000);
+    const ask = () => sw.controller?.postMessage('bay:version');
+    sw.addEventListener('message', event => {
+        if (event.source !== sw.controller || event.data?.type !== 'bay:version' || event.source.scriptURL !== script.href) return;
+        clearTimeout(timer);
+        location.replace('./');
+    });
+    sw.addEventListener('controllerchange', ask);
+    const reg = await sw.register(script.href, {updateViaCache: 'none'});
+    ask();
+    if (reg.installing) {
+        statusLine.textContent = 'Загружаем новую версию…';
+        const worker = reg.installing;
+        worker.addEventListener('statechange', () => {
+            if (worker.state === 'redundant') failed();
+        });
+    }
+}
+update().catch(failed);
+</script>
+</html>

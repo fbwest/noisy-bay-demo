@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ru">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<title>Игра приливов — Демо</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #242424;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<link rel="manifest" href="index.manifest.json">
+
+	
+<meta name="theme-color" content="#183d59">
+<meta name="description" content="Демо игры «Игра приливов». Два острова, шесть забегов и 18 звёзд.">
+<link rel="license" href="licenses.txt">
+<style>
+#status { background: radial-gradient(ellipse at 50% 100%, #137989, #183d59 80%); gap: 3vh; }
+#status-splash.fullsize--true { position: static; margin: 0; width: min(128px, 30vh); height: auto; }
+#status-progress { position: static; width: min(320px, 70vw); height: 12px; accent-color: #ffcc5e; }
+#status strong { font: 800 clamp(24px, 6vh, 46px) system-ui; color: #fff1ce; }
+#status a { position: absolute; bottom: 3vh; color: #d3eced; font: 13px system-ui; }
+</style><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Игра приливов · Демо">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+html, body { overscroll-behavior: none; background: #183d59; }
+#canvas { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+#safe-area {
+    position: fixed; visibility: hidden; pointer-events: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+@media (orientation: portrait) {
+    .mobile #status {
+        inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw;
+        transform: rotate(90deg); transform-origin: 0 0; gap: 3vw;
+    }
+    .mobile #status-splash.fullsize--true { width: min(128px, 30vw); }
+    .mobile #status strong { font-size: clamp(24px, 6vw, 46px); }
+}
+</style>
+<script>
+window.bayDisplay = (() => {
+    const mobile = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+    document.documentElement.classList.toggle('mobile', mobile);
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches ||
+        matchMedia('(display-mode: fullscreen)').matches;
+
+    function showInstallHint() {
+        if (standalone || !/\biPhone\b/i.test(navigator.userAgent)) return;
+        const key = 'noisy-bay-demo.iphone-install-hint';
+        const storage = ['localStorage', 'sessionStorage'];
+        for (const name of storage) {
+            try {
+                if (window[name].getItem(key)) return;
+            } catch { /* Storage may be disabled in this browser. */ }
+        }
+
+        const hint = document.getElementById('iphone-hint-template').content.querySelector('dialog');
+        if (!hint?.showModal) return;
+        document.body.append(hint);
+        hint.showModal();
+        for (const name of storage) {
+            try {
+                window[name].setItem(key, '1');
+                break;
+            } catch { /* Fall back to the current tab if possible. */ }
+        }
+    }
+
+    function measure() {
+        const safe = getComputedStyle(document.getElementById('safe-area'));
+        return {
+            mobile,
+            left: parseFloat(safe.paddingLeft) / innerWidth,
+            right: parseFloat(safe.paddingRight) / innerWidth,
+            top: parseFloat(safe.paddingTop) / innerHeight,
+            bottom: parseFloat(safe.paddingBottom) / innerHeight,
+        };
+    }
+
+    async function landscape() {
+        try {
+            await screen.orientation?.lock?.('landscape');
+        } catch {
+            // The game also rotates its own camera and controls in a portrait window.
+        }
+    }
+
+    async function enter(event) {
+        if (event.target.id !== 'canvas' || event.touches?.length) return;
+        document.removeEventListener('touchend', enter);
+        document.removeEventListener('click', enter);
+        try {
+            const canvas = event.target;
+            if (canvas.requestFullscreen) {
+                await canvas.requestFullscreen({navigationUI: 'hide'});
+            } else if (canvas.webkitRequestFullscreen) {
+                await canvas.webkitRequestFullscreen();
+            } else {
+                return;
+            }
+            await landscape();
+        } catch {
+            // Fullscreen is optional. Do not retry after an explicit exit or denial.
+        }
+    }
+
+    if (mobile && standalone) {
+        landscape();
+    } else if (mobile) {
+        // Bubble after Godot handles the tap, still within the user gesture.
+        document.addEventListener('touchend', enter, {passive: true});
+        document.addEventListener('click', enter);
+    }
+    return {measure, showInstallHint};
+})();
+</script>
+<style>
+#iphone-hint {
+    --sides: calc(env(safe-area-inset-left) + env(safe-area-inset-right));
+    --ends: calc(env(safe-area-inset-top) + env(safe-area-inset-bottom));
+    position: fixed;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+    box-sizing: border-box;
+    margin: auto;
+    width: min(390px, 100vw - var(--sides) - 28px);
+    max-height: calc(100vh - var(--ends) - 28px);
+    max-height: calc(100dvh - var(--ends) - 28px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 18px 20px 22px;
+    border: 3px solid #173951;
+    border-radius: 26px;
+    background: #fff5d9;
+    color: #25405a;
+    box-shadow: inset 0 0 0 4px #fffcf0, 0 4px #dfa952, 0 7px #173951, 0 16px 40px #10395760;
+    font: 500 16px/1.35 -apple-system, system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
+}
+#iphone-hint::backdrop { background: #0e314fb3; }
+#iphone-hint header, #iphone-hint li { display: flex; align-items: center; gap: 12px; }
+#iphone-hint h2 { font-size: 22px; font-weight: 850; line-height: 1.1; margin: 0; }
+#iphone-hint img { width: 52px; height: 52px; }
+#iphone-hint ol { list-style: none; margin: 10px 0; padding: 0; }
+#iphone-hint li { padding: 10px 0; }
+#iphone-hint li + li { border-top: 1px solid #e6d6ad; }
+#iphone-hint svg { flex: none; width: 30px; height: 30px; color: #167b92; }
+#iphone-hint b { font-weight: 750; }
+#iphone-hint p { margin: 0 0 16px; font-size: 14px; color: #1b6378; text-wrap: pretty; }
+#iphone-hint button {
+    width: 100%; min-height: 46px; padding: 8px; border: 2px solid #173951;
+    border-radius: 15px; color: #173951; background: #ffd361;
+    box-shadow: inset 0 0 0 3px #ffe796, 0 3px #df8b30, 0 5px #173951;
+    font: inherit; font-weight: 800; touch-action: manipulation;
+}
+#iphone-hint button:active { transform: translateY(2px); }
+@media (max-width: 360px), (max-height: 520px) {
+    #iphone-hint { padding: 14px 16px 18px; font-size: 15px; line-height: 1.28; }
+    #iphone-hint img { width: 40px; height: 40px; }
+    #iphone-hint h2 { font-size: 19px; }
+    #iphone-hint ol { margin: 6px 0; }
+    #iphone-hint li { padding: 7px 0; gap: 9px; }
+    #iphone-hint svg { width: 24px; height: 24px; }
+    #iphone-hint p { margin-bottom: 10px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+    #iphone-hint[open] {
+        display: grid; width: min(680px, 100vw - var(--sides) - 28px);
+        grid-template-columns: 35% 1fr; align-items: center; column-gap: 18px;
+    }
+    #iphone-hint header { flex-direction: column; gap: 6px; text-align: center; }
+    #iphone-hint ol { grid-area: 1 / 2 / 4 / 3; margin: 0; }
+    #iphone-hint p { text-align: center; margin: 8px 0 12px; }
+}
+@media (orientation: landscape) and (max-height: 280px) {
+    #iphone-hint[open] { font-size: 14px; padding: 9px 12px 14px; column-gap: 12px; }
+    #iphone-hint header { flex-direction: row; }
+    #iphone-hint h2 { font-size: 17px; }
+    #iphone-hint li { padding: 5px 0; }
+    #iphone-hint p { margin: 4px 0 8px; font-size: 13px; }
+    #iphone-hint button { padding: 3px; }
+}
+</style>
+<template id="iphone-hint-template">
+    <dialog id="iphone-hint" aria-labelledby="iphone-title">
+        <header>
+            <img src="index.icon.png" alt="">
+            <h2 id="iphone-title">Игра на весь экран</h2>
+        </header>
+        <ol role="list">
+            <li>
+                <svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 10H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V12a2 2 0 0 0-2-2h-3M14 17V2m-5 5 5-5 5 5"/>
+                </svg>
+                <span>В Safari нажмите <b>«Поделиться»</b> на панели или в меню&nbsp;<b>•••</b></span>
+            </li>
+            <li>
+                <svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <rect x="3" y="3" width="22" height="22" rx="5"/><path d="M14 8v12M8 14h12"/>
+                </svg>
+                <span>Выберите пункт <b>На экран «Домой»</b>.</span>
+            </li>
+            <li>
+                <svg aria-hidden="true" viewBox="0 0 28 28">
+                    <rect x="1" y="6" width="26" height="16" rx="8" fill="#238568"/><circle cx="19" cy="14" r="6" fill="#fffcf0"/>
+                </svg>
+                <span>Включите <b>«Открыть как веб‑приложение»</b> (если есть) и нажмите <b>«Добавить»</b>.</span>
+            </li>
+        </ol>
+        <p>Запускайте игру с иконки маяка, чтобы скрыть панели Safari.</p>
+        <form method="dialog"><button type="submit">Играть в браузере</button></form>
+    </dialog>
+</template>
+</head>
+	<body>
+		<div id="safe-area"></div><canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.icon.png" alt="">
+			<strong>Игра приливов · Демо</strong><a href="licenses.txt" target="_blank" rel="noopener">Лицензии</a><progress id="status-progress" aria-label="Загрузка игры"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":23169552,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_THREADS_ENABLED = false;
+// Only mobile Godot instances start the recorder. No network or player data.
+window.bayDiagnostics = (() => {
+    const key = 'noisy-bay-demo.frames.v1';
+    const canvas = document.getElementById('canvas');
+    let active = false;
+    let previous = [];
+    const rows = [];
+    function valid(row) {
+        if (!row || !Number.isSafeInteger(row.at) || row.at < 0 || row.at > 8640000000000000) return false;
+        if ('event' in row) return typeof row.event === 'string';
+        return ['fps', 'median', 'p95', 'peak', 'nodes', 'resources', 'calls', 'video', 'width', 'height', 'round'].every(k => Number.isFinite(row[k])) &&
+            [0, 1, 2].includes(row.level) && ['phase', 'action', 'release'].every(k => typeof row[k] === 'string');
+    }
+
+    function record(event) {
+        if (!active) return;
+        rows.push({at: Date.now(), ...event});
+        if (rows.length > 20) rows.shift();
+        try { localStorage.setItem(key, JSON.stringify(rows)); } catch { /* Private browsing. */ }
+    }
+
+    function start() {
+        if (active) return;
+        active = true;
+        try {
+            const data = JSON.parse(localStorage.getItem(key));
+            if (Array.isArray(data)) previous = data.slice(-20).filter(valid);
+        } catch { /* Optional, independent of Godot saves. */ }
+        record({event: 'Запуск', ms: Math.round(performance.now())});
+        document.addEventListener('visibilitychange', () => record({event: document.hidden ? 'В фоне' : 'На экране'}));
+        window.addEventListener('pagehide', () => record({event: 'Уход со страницы'}));
+        window.addEventListener('error', () => record({event: 'Ошибка JavaScript'}));
+        window.addEventListener('unhandledrejection', () => record({event: 'Ошибка Promise'}));
+        canvas.addEventListener('webglcontextlost', () => record({event: 'Потеря WebGL'}), true);
+        canvas.addEventListener('webglcontextrestored', () => record({event: 'Восстановление WebGL'}));
+    }
+
+    function sample(phase, round, level, fps, median, p95, peak, nodes, resources, calls, video, action) {
+        record({phase, round, level, fps, median, p95, peak, nodes, resources, calls, video, action,
+            width: canvas.width, height: canvas.height, release: '4d6c64344a5928d4a388'});
+    }
+
+    function report() {
+        return JSON.stringify({previous, current: rows});
+    }
+
+    return {start, sample, report, updating: () => record({event: 'Обновление игры'})};
+})();
+
+// The game stays playable offline, including when a check or an install fails.
+(() => {
+    const script = GODOT_CONFIG.serviceWorker;
+    GODOT_CONFIG.serviceWorker = '';
+    let sw;
+    try { sw = navigator.serviceWorker; } catch { return; }
+    if (!sw || !script) return;
+    const release = '4d6c64344a5928d4a388';
+    const reloadKey = 'noisy-bay-demo.reloading';
+    let interacted = false;
+    let checking = false;
+    let offered = '';
+    let reloading = false;
+    for (const type of ['pointerdown', 'touchstart', 'keydown']) {
+        window.addEventListener(type, () => { interacted = true; }, {once: true, capture: true, passive: true});
+    }
+
+    function showUpdate(next) {
+        if (next === release || offered === next || reloading || document.hidden) return;
+        offered = next;
+        // A new controller also appears on first install. Reload only for a
+        // different release and never interrupt a gesture or a game in progress.
+        if (!interacted) {
+            try {
+                if (sessionStorage.getItem(reloadKey) !== next) {
+                    sessionStorage.setItem(reloadKey, next);
+                    reloading = true;
+                    window.bayDiagnostics.updating();
+                    location.reload();
+                    return;
+                }
+            } catch { /* Without storage prefer the button to a reload loop. */ }
+        }
+        if (document.getElementById('bay-update')) return;
+        const notice = document.createElement('aside');
+        notice.id = 'bay-update';
+        notice.setAttribute('role', 'status');
+        notice.style.cssText = `
+            position:fixed; z-index:10; top:max(8px,env(safe-area-inset-top)); left:50%;
+            transform:translateX(-50%); display:flex; align-items:center; gap:8px;
+            box-sizing:border-box; width:max-content; max-width:96vw; padding:6px 10px;
+            border:2px solid #173951; border-radius:16px; background:#fff5d9;
+            color:#173951; font:700 14px system-ui; box-shadow:0 3px #173951;`;
+        notice.textContent = 'Новая версия готова';
+        const reload = () => {
+            window.bayDiagnostics.updating();
+            location.reload();
+        };
+        for (const [label, action] of [['Обновить', reload], ['Позже', () => notice.remove()]]) {
+            const button = document.createElement('button');
+            button.textContent = label;
+            button.style.cssText = 'min-height:44px;padding:0 10px;border:0;border-radius:10px;color:inherit;font:inherit;touch-action:manipulation';
+            button.style.background = label === 'Обновить' ? '#ffd361' : 'transparent';
+            button.onclick = action;
+            notice.append(button);
+        }
+        document.body.append(notice);
+    }
+
+    function askVersion() {
+        sw.controller?.postMessage('bay:version');
+    }
+    sw.addEventListener('message', event => {
+        if (event.source !== sw.controller || event.data?.type !== 'bay:version') return;
+        const next = event.data.release;
+        if (next === release) {
+            try { sessionStorage.removeItem(reloadKey); } catch { /* Storage is optional. */ }
+        } else {
+            showUpdate(next);
+        }
+    });
+    sw.addEventListener('controllerchange', askVersion);
+
+    async function check() {
+        if (checking || document.hidden) return;
+        checking = true;
+        try {
+            // Also covers a worker activated while iOS had suspended this page.
+            askVersion();
+            const reg = await sw.getRegistration('./');
+            if (!reg || reg.scope !== new URL('./', location.href).href ||
+                    (reg.updateViaCache && reg.updateViaCache !== 'none')) {
+                await sw.register(script, {updateViaCache: 'none'});
+            } else if (!reg.installing) {
+                await reg.update();
+            }
+        } catch { /* A fresh connection or the next launch will retry. */ }
+        finally { checking = false; }
+    }
+
+    // Let Godot fetch the big files first for a brand new installation.
+    if (sw.controller) check();
+    window.addEventListener('bay:started', () => {
+        if (!sw.controller) check();
+        window.addEventListener('pageshow', check);
+        window.addEventListener('online', check);
+        document.addEventListener('visibilitychange', check);
+        setInterval(check, 5 * 60 * 1000);
+    }, {once: true});
+})();
+
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+			window.dispatchEvent(new Event('bay:started'));
+			window.bayDisplay.showInstallHint();
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
